@@ -1,0 +1,1471 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AniQuiz — Tebak Karakter Anime</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #080810;
+        --surface: #0e0e1a;
+        --surface2: #14141f;
+        --border: rgba(255, 255, 255, 0.06);
+        --border2: rgba(255, 255, 255, 0.12);
+        --text: #f0f0f8;
+        --muted: #6b6b80;
+        --accent: #7b5cf5;
+        --accent2: #a78bfa;
+        --accent3: #c4b5fd;
+        --green: #22d3a0;
+        --red: #f43f5e;
+        --amber: #fbbf24;
+        --glow: rgba(123, 92, 245, 0.35);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "DM Sans", sans-serif;
+        overflow-x: hidden;
+      }
+
+      /* Background grain */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+        pointer-events: none;
+        z-index: 0;
+        opacity: 0.4;
+      }
+
+      /* Ambient glow orbs */
+      .orb {
+        position: fixed;
+        border-radius: 50%;
+        pointer-events: none;
+        z-index: 0;
+        filter: blur(80px);
+        opacity: 0.18;
+      }
+      .orb1 {
+        width: 500px;
+        height: 500px;
+        background: var(--accent);
+        top: -150px;
+        right: -100px;
+      }
+      .orb2 {
+        width: 400px;
+        height: 400px;
+        background: #ec4899;
+        bottom: -100px;
+        left: -100px;
+      }
+      .orb3 {
+        width: 300px;
+        height: 300px;
+        background: #06b6d4;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+      }
+
+      .app {
+        position: relative;
+        z-index: 1;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* NAV */
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 18px 32px;
+        border-bottom: 1px solid var(--border);
+      }
+      .nav-logo {
+        font-family: "Syne", sans-serif;
+        font-weight: 800;
+        font-size: 20px;
+        letter-spacing: -0.5px;
+      }
+      .nav-logo span {
+        color: var(--accent2);
+      }
+      .nav-badge {
+        font-size: 11px;
+        padding: 4px 10px;
+        border-radius: 20px;
+        border: 1px solid var(--border2);
+        color: var(--muted);
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+      }
+      .nav-conn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .conn-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--muted);
+      }
+      .conn-dot.online {
+        background: var(--green);
+        box-shadow: 0 0 6px var(--green);
+      }
+
+      /* SCREENS */
+      .screen {
+        display: none;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        padding: 32px 16px;
+      }
+      .screen.active {
+        display: flex;
+      }
+
+      /* ===== LOBBY ===== */
+      .lobby-wrap {
+        width: 100%;
+        max-width: 420px;
+      }
+      .lobby-hero {
+        text-align: center;
+        margin-bottom: 40px;
+      }
+      .lobby-eyebrow {
+        font-size: 11px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: var(--accent2);
+        margin-bottom: 12px;
+        opacity: 0.8;
+      }
+      .lobby-title {
+        font-family: "Syne", sans-serif;
+        font-size: clamp(36px, 6vw, 52px);
+        font-weight: 800;
+        line-height: 1.05;
+        letter-spacing: -1.5px;
+        margin-bottom: 12px;
+      }
+      .lobby-title .highlight {
+        background: linear-gradient(135deg, var(--accent2), #ec4899);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+      .lobby-sub {
+        font-size: 15px;
+        color: var(--muted);
+        font-weight: 300;
+        line-height: 1.6;
+      }
+
+      .form-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 28px;
+        position: relative;
+        overflow: hidden;
+      }
+      .form-card::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          135deg,
+          rgba(123, 92, 245, 0.04),
+          transparent
+        );
+        pointer-events: none;
+      }
+
+      .role-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-bottom: 20px;
+      }
+      .role-card {
+        padding: 16px 12px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--surface2);
+        cursor: pointer;
+        text-align: center;
+        transition: all 0.2s;
+        position: relative;
+        overflow: hidden;
+      }
+      .role-card::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        transition: opacity 0.2s;
+      }
+      .role-card:hover {
+        border-color: var(--border2);
+      }
+      .role-card.active-host {
+        border-color: var(--accent);
+        background: rgba(123, 92, 245, 0.08);
+      }
+      .role-card.active-host::after {
+        background: radial-gradient(
+          circle at 50% 0%,
+          rgba(123, 92, 245, 0.15),
+          transparent 70%
+        );
+        opacity: 1;
+      }
+      .role-card.active-player {
+        border-color: var(--green);
+        background: rgba(34, 211, 160, 0.08);
+      }
+      .role-card.active-player::after {
+        background: radial-gradient(
+          circle at 50% 0%,
+          rgba(34, 211, 160, 0.15),
+          transparent 70%
+        );
+        opacity: 1;
+      }
+      .role-icon {
+        font-size: 26px;
+        margin-bottom: 6px;
+      }
+      .role-name {
+        font-family: "Syne", sans-serif;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+      }
+      .role-desc {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 3px;
+      }
+
+      .field-label {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 8px;
+        letter-spacing: 0.3px;
+      }
+      .field-input {
+        width: 100%;
+        padding: 13px 16px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        color: var(--text);
+        font-size: 15px;
+        font-family: "DM Sans", sans-serif;
+        outline: none;
+        transition: border 0.2s;
+        margin-bottom: 16px;
+      }
+      .field-input:focus {
+        border-color: var(--accent);
+      }
+      .field-input::placeholder {
+        color: var(--muted);
+      }
+
+      .btn-join {
+        width: 100%;
+        padding: 14px;
+        background: var(--accent);
+        border: none;
+        border-radius: 12px;
+        color: #fff;
+        font-size: 15px;
+        font-family: "Syne", sans-serif;
+        font-weight: 700;
+        letter-spacing: 0.3px;
+        cursor: pointer;
+        transition: all 0.2s;
+        position: relative;
+        overflow: hidden;
+      }
+      .btn-join::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          135deg,
+          rgba(255, 255, 255, 0.15),
+          transparent
+        );
+      }
+      .btn-join:hover {
+        background: #6d4fe0;
+        transform: translateY(-1px);
+        box-shadow: 0 8px 30px var(--glow);
+      }
+      .btn-join:active {
+        transform: translateY(0);
+      }
+
+      /* ===== GAME ===== */
+      .game-wrap {
+        width: 100%;
+        max-width: 560px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      /* status pill */
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 14px;
+        border-radius: 30px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        font-size: 12px;
+        color: var(--muted);
+        align-self: flex-start;
+      }
+      .s-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+      }
+      .s-wait .s-dot {
+        background: var(--amber);
+        box-shadow: 0 0 6px var(--amber);
+      }
+      .s-live .s-dot {
+        background: var(--green);
+        box-shadow: 0 0 6px var(--green);
+        animation: pulse 1.4s infinite;
+      }
+      .s-end .s-dot {
+        background: var(--red);
+        box-shadow: 0 0 6px var(--red);
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.4;
+        }
+      }
+
+      /* players row */
+      .players-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .player-chip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: 20px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        font-size: 12px;
+        transition: border 0.2s;
+      }
+      .player-chip.is-host {
+        border-color: rgba(123, 92, 245, 0.3);
+      }
+      .player-chip.is-me {
+        border-color: rgba(167, 139, 250, 0.5);
+      }
+      .chip-avatar {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .chip-role {
+        font-size: 10px;
+        color: var(--muted);
+        margin-left: 2px;
+      }
+
+      /* host controls */
+      .host-ctrl {
+        display: flex;
+        gap: 8px;
+      }
+      .btn-host {
+        flex: 1;
+        padding: 12px;
+        background: var(--green);
+        border: none;
+        border-radius: 12px;
+        color: #080810;
+        font-family: "Syne", sans-serif;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s;
+        letter-spacing: 0.3px;
+      }
+      .btn-host:hover {
+        filter: brightness(1.1);
+        transform: translateY(-1px);
+      }
+      .btn-host:disabled {
+        background: var(--surface2);
+        color: var(--muted);
+        cursor: not-allowed;
+        transform: none;
+      }
+      .btn-secondary {
+        padding: 12px 18px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        color: var(--muted);
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      .btn-secondary:hover {
+        border-color: var(--border2);
+        color: var(--text);
+      }
+
+      /* question card */
+      .q-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        overflow: hidden;
+      }
+      .q-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+      }
+      .q-label {
+        font-size: 12px;
+        color: var(--muted);
+        letter-spacing: 0.3px;
+      }
+      .q-score {
+        font-family: "Syne", sans-serif;
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--accent2);
+      }
+
+      .timer-track {
+        height: 3px;
+        background: var(--surface2);
+        position: relative;
+      }
+      .timer-bar {
+        height: 100%;
+        background: linear-gradient(90deg, var(--accent), #ec4899);
+        transition: width 0.1s linear;
+        position: relative;
+      }
+      .timer-bar::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        top: -2px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #ec4899;
+        box-shadow: 0 0 8px #ec4899;
+      }
+
+      .q-body {
+        padding: 20px;
+      }
+      .img-frame {
+        width: 100%;
+        aspect-ratio: 4/3;
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--surface2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 16px;
+        position: relative;
+      }
+      .img-frame img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .q-hint {
+        font-size: 13px;
+        color: var(--muted);
+        text-align: center;
+        margin-bottom: 16px;
+        font-style: italic;
+        padding: 0 8px;
+      }
+      .choices {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .choice {
+        padding: 13px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--surface2);
+        color: var(--text);
+        font-size: 13px;
+        font-family: "DM Sans", sans-serif;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.18s;
+        line-height: 1.3;
+      }
+      .choice:hover:not(:disabled) {
+        border-color: var(--accent);
+        background: rgba(123, 92, 245, 0.08);
+        color: var(--accent3);
+      }
+      .choice:disabled {
+        cursor: not-allowed;
+      }
+      .choice.correct {
+        border-color: var(--green);
+        background: rgba(34, 211, 160, 0.1);
+        color: var(--green);
+      }
+      .choice.wrong {
+        border-color: var(--red);
+        background: rgba(244, 63, 94, 0.08);
+        color: var(--red);
+      }
+      .choice.reveal {
+        border-color: var(--accent);
+        background: rgba(123, 92, 245, 0.12);
+        color: var(--accent2);
+      }
+
+      /* buzz result */
+      .buzz-banner {
+        margin-top: 14px;
+        padding: 12px 16px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--surface2);
+        display: none;
+      }
+      .buzz-banner.show {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .buzz-icon {
+        font-size: 20px;
+      }
+      .buzz-text {
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .buzz-text strong {
+        display: block;
+        font-family: "Syne", sans-serif;
+        font-size: 14px;
+      }
+
+      /* scoreboard */
+      .score-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        overflow: hidden;
+      }
+      .score-header {
+        padding: 20px 20px 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .score-title {
+        font-family: "Syne", sans-serif;
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: -0.5px;
+      }
+      .score-sub {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      .score-list {
+        padding: 8px;
+      }
+      .score-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        transition: background 0.15s;
+        cursor: default;
+      }
+      .score-row:hover {
+        background: var(--surface2);
+      }
+      .score-row.top {
+        background: rgba(123, 92, 245, 0.07);
+        border: 1px solid rgba(123, 92, 245, 0.15);
+      }
+      .rank-badge {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        flex-shrink: 0;
+      }
+      .rank-badge.r1 {
+        background: rgba(251, 191, 36, 0.15);
+        color: var(--amber);
+      }
+      .rank-badge.r2 {
+        background: rgba(148, 163, 184, 0.1);
+        color: #94a3b8;
+      }
+      .rank-badge.r3 {
+        background: rgba(180, 83, 9, 0.1);
+        color: #c2410c;
+      }
+      .rank-badge.rn {
+        background: var(--surface2);
+        color: var(--muted);
+        font-size: 12px;
+        font-family: "Syne", sans-serif;
+        font-weight: 700;
+      }
+      .score-name {
+        flex: 1;
+        font-size: 14px;
+      }
+      .score-name .you {
+        font-size: 10px;
+        color: var(--muted);
+        margin-left: 4px;
+        padding: 1px 6px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+      }
+      .score-pts {
+        font-family: "Syne", sans-serif;
+        font-size: 16px;
+        font-weight: 700;
+        color: var(--accent2);
+      }
+      .score-pts span {
+        font-size: 11px;
+        color: var(--muted);
+        font-family: "DM Sans", sans-serif;
+        font-weight: 400;
+        margin-left: 2px;
+      }
+
+      /* log */
+      .log-panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .log-header {
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border);
+        font-size: 11px;
+        color: var(--muted);
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .log-header::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--green);
+        box-shadow: 0 0 6px var(--green);
+      }
+      .log-body {
+        padding: 10px 14px;
+        max-height: 90px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .log-body::-webkit-scrollbar {
+        width: 4px;
+      }
+      .log-body::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .log-body::-webkit-scrollbar-thumb {
+        background: var(--border2);
+        border-radius: 2px;
+      }
+      .log-line {
+        font-size: 11px;
+        font-family: "DM Mono", monospace, monospace;
+        color: var(--muted);
+        display: flex;
+        gap: 8px;
+      }
+      .log-line .ts {
+        color: rgba(255, 255, 255, 0.15);
+        flex-shrink: 0;
+      }
+      .log-line.li {
+        color: var(--accent2);
+      }
+      .log-line.ls {
+        color: var(--green);
+      }
+      .log-line.lw {
+        color: var(--amber);
+      }
+      .log-line.le {
+        color: var(--red);
+      }
+
+      .demo-bar {
+        text-align: center;
+        padding: 10px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .demo-bar button {
+        background: none;
+        border: none;
+        color: var(--accent2);
+        font-size: 12px;
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      /* Anime image SVGs */
+      .char-art {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 90px;
+        background: var(--surface);
+      }
+
+      /* Transitions */
+      .fade-up {
+        animation: fadeUp 0.35s ease both;
+      }
+      @keyframes fadeUp {
+        from {
+          opacity: 0;
+          transform: translateY(16px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* Waiting animation */
+      .waiting-screen {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 30px 20px;
+      }
+      .waiting-spinner {
+        width: 36px;
+        height: 36px;
+        border: 2px solid var(--border);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="orb orb1"></div>
+    <div class="orb orb2"></div>
+    <div class="orb orb3"></div>
+
+    <div class="app">
+      <nav>
+        <div class="nav-logo">Ani<span>Quiz</span></div>
+        <div class="nav-conn">
+          <div class="conn-dot" id="conn-dot"></div>
+          <span id="conn-label">Offline</span>
+        </div>
+      </nav>
+
+      <!-- LOBBY -->
+      <div class="screen active" id="s-lobby">
+        <div class="lobby-wrap fade-up">
+          <div class="lobby-hero">
+            <div class="lobby-eyebrow">Real-time Multiplayer</div>
+            <h1 class="lobby-title">
+              Tebak Karakter<br /><span class="highlight">Anime</span>
+            </h1>
+            <p class="lobby-sub">
+              Rebutan jawab tercepat. Satu sesi, banyak pemain, satu pemenang.
+            </p>
+          </div>
+          <div class="form-card">
+            <div class="role-grid">
+              <div
+                class="role-card active-host"
+                id="rc-host"
+                onclick="pickRole('host')"
+              >
+                <div class="role-icon">👑</div>
+                <div class="role-name">Host</div>
+                <div class="role-desc">Kendalikan sesi</div>
+              </div>
+              <div
+                class="role-card"
+                id="rc-player"
+                onclick="pickRole('player')"
+              >
+                <div class="role-icon">🎯</div>
+                <div class="role-name">Player</div>
+                <div class="role-desc">Jawab rebutan</div>
+              </div>
+            </div>
+            <div class="field-label">Username</div>
+            <input
+              class="field-input"
+              id="uname"
+              type="text"
+              placeholder="Masukkan username kamu..."
+              maxlength="16"
+              onkeydown="if (event.key === 'Enter') doJoin();"
+            />
+            <button class="btn-join" onclick="doJoin()">Masuk ke Sesi →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- GAME -->
+      <div class="screen" id="s-game">
+        <div class="game-wrap fade-up">
+          <div
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              flex-wrap: wrap;
+              gap: 10px;
+            "
+          >
+            <div class="status-pill s-wait" id="status-pill">
+              <div class="s-dot"></div>
+              <span id="status-txt">Menunggu host memulai...</span>
+            </div>
+            <div
+              id="q-counter"
+              style="font-size: 12px; color: var(--muted); display: none"
+            >
+              Soal <strong id="qn">1</strong> / 5
+            </div>
+          </div>
+
+          <div>
+            <div class="players-row" id="players-row"></div>
+          </div>
+
+          <div id="host-ctrl" style="display: none">
+            <div class="host-ctrl">
+              <button class="btn-host" id="btn-start" onclick="hostStart()">
+                ▶ Mulai Quiz
+              </button>
+              <button class="btn-secondary" onclick="hostReset()">
+                ↺ Reset
+              </button>
+            </div>
+          </div>
+
+          <div id="q-area" style="display: none">
+            <div class="q-card">
+              <div class="q-header">
+                <span class="q-label" id="q-label-txt">SOAL 1 DARI 5</span>
+                <span class="q-score" id="q-score-txt">0 pts</span>
+              </div>
+              <div class="timer-track">
+                <div class="timer-bar" id="timer-bar" style="width: 100%"></div>
+              </div>
+              <div class="q-body">
+                <div class="img-frame" id="q-img"></div>
+                <div class="q-hint" id="q-hint"></div>
+                <div class="choices" id="q-choices"></div>
+                <div class="buzz-banner" id="buzz-banner">
+                  <div class="buzz-icon" id="buzz-icon">⚡</div>
+                  <div class="buzz-text">
+                    <strong id="buzz-title"></strong><span id="buzz-sub"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="final-area" style="display: none">
+            <div class="score-card">
+              <div class="score-header">
+                <div class="score-title">Hasil Akhir 🏁</div>
+                <div class="score-sub" id="score-sub-txt">
+                  Quiz selesai — lihat siapa juaranya
+                </div>
+              </div>
+              <div class="score-list" id="score-list"></div>
+            </div>
+            <div id="host-restart" style="display: none; margin-top: 10px">
+              <button
+                class="btn-host"
+                style="width: 100%"
+                onclick="hostReset()"
+              >
+                Main Lagi →
+              </button>
+            </div>
+          </div>
+
+          <div class="log-panel">
+            <div class="log-header">Activity Log</div>
+            <div class="log-body" id="log-body"></div>
+          </div>
+
+          <div class="demo-bar">
+            Simulasi lokal &middot;
+            <button onclick="openPlayer()">Buka tab Player baru ↗</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const QUESTIONS = [
+        {
+          anime: "Naruto",
+          char: "Naruto Uzumaki",
+          hint: "Ninja desa Konoha dengan rambut kuning. Impiannya jadi Hokage.",
+          emoji: "🍜",
+          bg: "#f97316",
+          choices: [
+            "Sasuke Uchiha",
+            "Naruto Uzumaki",
+            "Kakashi Hatake",
+            "Rock Lee",
+          ],
+        },
+        {
+          anime: "Demon Slayer",
+          char: "Tanjiro Kamado",
+          hint: "Pembasmi iblis era Taisho. Adiknya jadi iblis, ia berjuang mengembalikannya.",
+          emoji: "🗡️",
+          bg: "#dc2626",
+          choices: [
+            "Zenitsu Agatsuma",
+            "Inosuke Hashibira",
+            "Tanjiro Kamado",
+            "Giyu Tomioka",
+          ],
+        },
+        {
+          anime: "One Piece",
+          char: "Monkey D. Luffy",
+          hint: "Kapten bajak laut yang makan buah karet. Ingin jadi Raja Bajak Laut.",
+          emoji: "🏴‍☠️",
+          bg: "#2563eb",
+          choices: [
+            "Roronoa Zoro",
+            "Monkey D. Luffy",
+            "Portgas D. Ace",
+            "Trafalgar Law",
+          ],
+        },
+        {
+          anime: "My Hero Academia",
+          char: "Izuku Midoriya",
+          hint: "Lahir tanpa Quirk, diwariskan kekuatan terbesar. Kelas 1-A U.A.",
+          emoji: "💪",
+          bg: "#16a34a",
+          choices: [
+            "Katsuki Bakugo",
+            "Shoto Todoroki",
+            "Izuku Midoriya",
+            "Tenya Iida",
+          ],
+        },
+        {
+          anime: "Fairy Tail",
+          char: "Natsu Dragneel",
+          hint: "Anggota Guild Fairy Tail. Penyihir Naga Api, musuh bebuyutan mabuk kendaraan.",
+          emoji: "🔥",
+          bg: "#7c3aed",
+          choices: [
+            "Gray Fullbuster",
+            "Erza Scarlet",
+            "Natsu Dragneel",
+            "Gajeel Redfox",
+          ],
+        },
+      ];
+
+      function makeArt(q) {
+        return `<div class="char-art" style="background:${q.bg}20;font-size:100px">${q.emoji}</div>`;
+      }
+
+      if (!window.GSTATE) {
+        window.GSTATE = {
+          clients: [],
+          sessionActive: false,
+          qIdx: -1,
+          scores: {},
+          answered: false,
+          timerEnd: 0,
+          listeners: [],
+        };
+      }
+      const G = window.GSTATE;
+      let socket = null;
+      let me = { name: "", role: "host" };
+      let scores = {}; // Simpan skor secara lokal untuk tampilan
+      let currentQIdx = -1;
+
+      function pickRole(r) {
+        me.role = r;
+        document.getElementById("rc-host").className =
+          "role-card" + (r === "host" ? " active-host" : "");
+        document.getElementById("rc-player").className =
+          "role-card" + (r === "player" ? " active-player" : "");
+      }
+
+      function doJoin() {
+        const n = document.getElementById("uname").value.trim();
+        if (!n) {
+          shake(document.getElementById("uname"));
+          return;
+        }
+        me.name = n;
+
+        // 1. KONEKSI KE SERVER NODE.JS
+        socket = new WebSocket(`ws://${window.location.host}/ws`);
+
+        socket.onopen = () => {
+          setConn(true);
+          showScreen("s-game");
+          if (me.role === "host")
+            document.getElementById("host-ctrl").style.display = "block";
+
+          // 2. KIRIM DATA JOIN KE SERVER
+          broadcast({ type: "JOIN", username: me.name, role: me.role });
+        };
+
+        socket.onmessage = (event) => {
+          const data = JSON.parse(event.data);
+          handleServerMessage(data); // Fungsi baru untuk memproses data dari server
+        };
+
+        socket.onclose = () => {
+          setConn(false);
+          log("Koneksi terputus dari server", "le");
+        };
+      }
+
+      // 3. FUNGSI BROADCAST SEKARANG MENGIRIM KE SERVER
+      function broadcast(d) {
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify(d));
+        }
+      }
+
+      // 4. LOGIKA MENANGKAP PESAN DARI SERVER
+      function handleServerMessage(d) {
+        if (d.type === "JOIN") {
+          log(`${d.username} bergabung sebagai ${d.role}`, "li");
+        }
+        if (d.type === "SESSION_STARTED") {
+          currentQIdx = 0;
+          setStatus("live", "Sesi dimulai — rebutan!");
+          document.getElementById("q-counter").style.display = "block";
+          showQuestion(0);
+          log("Quiz dimulai!", "ls");
+        }
+        if (d.type === "BUZZ_RESULT") {
+          // Data dari server: { username, choice, correct, scores }
+          const q = QUESTIONS[currentQIdx];
+          revealChoices(d.choice, q.char);
+          showBuzz(d.username, d.correct, d.choice);
+          log(
+            `${d.username}: "${d.choice}" — ${d.correct ? "BENAR" : "SALAH"}`,
+            d.correct ? "ls" : "le",
+          );
+        }
+        if (d.type === "NEXT") {
+          currentQIdx = d.qIdx;
+          showQuestion(d.qIdx);
+        }
+      }
+
+      // Fungsi kontrol Host (Kirim perintah ke server)
+      function hostStart() {
+        broadcast({ type: "START_SESSION" });
+      }
+      function hostReset() {
+        broadcast({ type: "RESET" });
+      }
+
+      function onMsg(d) {
+        if (d.t === "JOIN") {
+          if (!G.clients.find((c) => c.name === d.name)) {
+            G.clients.push({ name: d.name, role: d.role });
+            if (G.scores[d.name] === undefined) G.scores[d.name] = 0;
+          }
+          renderPlayers();
+          if (d.name !== me.name)
+            log(`${d.name} bergabung sebagai ${d.role}`, "li");
+        }
+        if (d.t === "START") {
+          G.sessionActive = true;
+          G.qIdx = 0;
+          G.answered = false;
+          setStatus("live", "Sesi dimulai — rebutan!");
+          document.getElementById("q-counter").style.display = "block";
+          document.getElementById("final-area").style.display = "none";
+          if (me.role === "host")
+            document.getElementById("btn-start").disabled = true;
+          showQuestion(0);
+          log("Quiz dimulai!", "ls");
+        }
+        if (d.t === "BUZZ") {
+          if (!G.answered && G.sessionActive && G.qIdx >= 0) {
+            G.answered = true;
+            broadcast({
+              t: "RESULT",
+              name: d.name,
+              choice: d.choice,
+              qIdx: G.qIdx,
+            });
+          }
+        }
+        if (d.t === "RESULT") {
+          const q = QUESTIONS[d.qIdx];
+          if (q === undefined) return;
+          const ok = d.choice === q.char;
+          if (ok) {
+            G.scores[d.name] = (G.scores[d.name] || 0) + 100;
+          }
+          document.getElementById("q-score-txt").textContent =
+            (G.scores[me.name] || 0) + " pts";
+          revealChoices(d.choice, q.char);
+          showBuzz(d.name, ok, d.choice);
+          log(
+            `${d.name}: "${d.choice}" — ${ok ? "BENAR ✓" : "SALAH ✗"}`,
+            ok ? "ls" : "le",
+          );
+          if (me.role === "host") {
+            setTimeout(() => {
+              const next = G.qIdx + 1;
+              if (next < QUESTIONS.length) {
+                G.qIdx = next;
+                G.answered = false;
+                broadcast({ t: "NEXT", qIdx: next });
+              } else {
+                broadcast({ t: "END" });
+              }
+            }, 2800);
+          }
+        }
+        if (d.t === "NEXT") {
+          G.qIdx = d.qIdx;
+          G.answered = false;
+          showQuestion(d.qIdx);
+        }
+        if (d.t === "END") {
+          G.sessionActive = false;
+          if (timerRAF) cancelAnimationFrame(timerRAF);
+          document.getElementById("q-area").style.display = "none";
+          document.getElementById("final-area").style.display = "block";
+          document.getElementById("q-counter").style.display = "none";
+          if (me.role === "host")
+            document.getElementById("host-restart").style.display = "block";
+          renderFinal();
+          setStatus("end", "Quiz selesai!");
+          log("Quiz berakhir — lihat scoreboard!", "lw");
+        }
+        if (d.t === "RESET") {
+          G.sessionActive = false;
+          G.qIdx = -1;
+          G.answered = false;
+          Object.keys(G.scores).forEach((k) => (G.scores[k] = 0));
+          if (timerRAF) cancelAnimationFrame(timerRAF);
+          document.getElementById("q-area").style.display = "none";
+          document.getElementById("final-area").style.display = "none";
+          document.getElementById("q-counter").style.display = "none";
+          document.getElementById("host-restart").style.display = "none";
+          if (me.role === "host") {
+            document.getElementById("btn-start").disabled = false;
+          }
+          setStatus("wait", "Menunggu host memulai...");
+          log("Sesi direset", "lw");
+        }
+      }
+
+      function showQuestion(idx) {
+        const q = QUESTIONS[idx];
+        if (!q) return;
+        document.getElementById("q-area").style.display = "block";
+        document.getElementById("q-label-txt").textContent =
+          `SOAL ${idx + 1} DARI ${QUESTIONS.length}`;
+        document.getElementById("q-score-txt").textContent =
+          (G.scores[me.name] || 0) + " pts";
+        document.getElementById("qn").textContent = idx + 1;
+        document.getElementById("q-img").innerHTML = makeArt(q);
+        document.getElementById("q-hint").textContent = q.hint;
+        document.getElementById("buzz-banner").className = "buzz-banner";
+
+        const cc = document.getElementById("q-choices");
+        cc.innerHTML = "";
+        const shuffled = [...q.choices].sort(() => Math.random() - 0.5);
+        shuffled.forEach((ch) => {
+          const b = document.createElement("button");
+          b.className = "choice";
+          b.textContent = ch;
+          b.disabled = me.role === "host";
+          b.onclick = () => {
+            if (G.answered || me.role === "host") return;
+            cc.querySelectorAll(".choice").forEach((x) => (x.disabled = true));
+            broadcast({ t: "BUZZ", name: me.name, choice: ch });
+          };
+          cc.appendChild(b);
+        });
+        startTimer();
+      }
+
+      function revealChoices(chosen, correct) {
+        document.querySelectorAll(".choice").forEach((b) => {
+          b.disabled = true;
+          if (b.textContent === correct) b.classList.add("reveal");
+          if (b.textContent === chosen && chosen !== correct)
+            b.classList.add("wrong");
+          if (b.textContent === chosen && chosen === correct)
+            b.classList.add("correct");
+        });
+      }
+
+      function showBuzz(name, ok, choice) {
+        const bb = document.getElementById("buzz-banner");
+        bb.className = "buzz-banner show";
+        document.getElementById("buzz-icon").textContent = ok ? "🎉" : "💥";
+        document.getElementById("buzz-title").textContent = ok
+          ? `${name} menjawab BENAR! +100 pts`
+          : `${name} menjawab salah.`;
+        document.getElementById("buzz-sub").textContent = ok
+          ? `Jawaban: ${choice}`
+          : `"${choice}" bukan jawaban yang tepat.`;
+      }
+
+      function startTimer() {
+        if (timerRAF) cancelAnimationFrame(timerRAF);
+        const dur = 15000;
+        G.timerEnd = Date.now() + dur;
+        const bar = document.getElementById("timer-bar");
+        function tick() {
+          const left = Math.max(0, G.timerEnd - Date.now());
+          const pct = (left / dur) * 100;
+          bar.style.width = pct + "%";
+          if (pct < 30)
+            bar.style.background = "linear-gradient(90deg,#f43f5e,#fb923c)";
+          else if (pct < 60)
+            bar.style.background =
+              "linear-gradient(90deg,var(--amber),#f97316)";
+          else
+            bar.style.background =
+              "linear-gradient(90deg,var(--accent),#ec4899)";
+          if (left > 0 && !G.answered) timerRAF = requestAnimationFrame(tick);
+          else if (left <= 0 && !G.answered && me.role === "host") {
+            G.answered = true;
+            broadcast({
+              t: "RESULT",
+              name: "—",
+              choice: "(waktu habis)",
+              qIdx: G.qIdx,
+            });
+          }
+        }
+        timerRAF = requestAnimationFrame(tick);
+      }
+
+      function renderPlayers() {
+        const el = document.getElementById("players-row");
+        el.innerHTML = G.clients
+          .map((c) => {
+            const isMe = c.name === me.name;
+            const isHost = c.role === "host";
+            return `<div class="player-chip ${isHost ? "is-host" : ""} ${isMe ? "is-me" : ""}">
+      <div class="chip-avatar" style="background:${strColor(c.name)}20;color:${strColor(c.name)}">${c.name[0].toUpperCase()}</div>
+      <span style="font-size:12px">${c.name}</span>
+      ${isMe ? '<span class="chip-role">kamu</span>' : ""}
+      ${isHost ? '<span style="font-size:10px">👑</span>' : ""}
+    </div>`;
+          })
+          .join("");
+      }
+
+      function renderFinal() {
+        const sorted = Object.entries(G.scores).sort((a, b) => b[1] - a[1]);
+        const medals = ["🥇", "🥈", "🥉"];
+        document.getElementById("score-list").innerHTML = sorted
+          .map(
+            ([n, s], i) => `
+    <div class="score-row ${i === 0 ? "top" : ""}">
+      <div class="rank-badge ${["r1", "r2", "r3"][i] || "rn"}">${medals[i] || i + 1}</div>
+      <div class="score-name">${n}${n === me.name ? '<span class="you">kamu</span>' : ""}</div>
+      <div class="score-pts">${s}<span>pts</span></div>
+    </div>`,
+          )
+          .join("");
+        const winner = sorted[0];
+        if (winner)
+          document.getElementById("score-sub-txt").textContent =
+            `🏆 ${winner[0]} menang dengan ${winner[1]} poin!`;
+      }
+
+      function setStatus(type, msg) {
+        const pill = document.getElementById("status-pill");
+        pill.className = "status-pill s-" + type;
+        document.getElementById("status-txt").textContent = msg;
+      }
+
+      function setConn(online) {
+        document.getElementById("conn-dot").className =
+          "conn-dot" + (online ? " online" : "");
+        document.getElementById("conn-label").textContent = online
+          ? "Terhubung"
+          : "Offline";
+      }
+
+      function showScreen(id) {
+        document.querySelectorAll(".screen").forEach((s) => {
+          s.classList.remove("active");
+          s.style.display = "none";
+        });
+        const el = document.getElementById(id);
+        el.style.display = "flex";
+        el.classList.add("active");
+      }
+
+      function shake(el) {
+        el.style.animation = "none";
+        el.style.borderColor = "var(--red)";
+        setTimeout(() => (el.style.borderColor = ""), 600);
+      }
+
+      function log(msg, cls = "") {
+        const box = document.getElementById("log-body");
+        const d = document.createElement("div");
+        d.className = "log-line " + cls;
+        const t = new Date().toTimeString().slice(0, 8);
+        d.innerHTML = `<span class="ts">${t}</span><span>${msg}</span>`;
+        box.appendChild(d);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function strColor(s) {
+        const colors = [
+          "#7b5cf5",
+          "#22d3a0",
+          "#f97316",
+          "#ec4899",
+          "#38bdf8",
+          "#a3e635",
+          "#fb923c",
+        ];
+        let h = 0;
+        for (let i = 0; i < s.length; i++)
+          h = (h * 31 + s.charCodeAt(i)) % colors.length;
+        return colors[h];
+      }
+
+      function hostStart() {
+        broadcast({ t: "START" });
+      }
+      function hostReset() {
+        broadcast({ t: "RESET" });
+      }
+
+      function openPlayer() {
+        const w = window.open(window.location.href, "_blank");
+        if (w) {
+          setTimeout(() => {
+            try {
+              w.GSTATE = window.GSTATE;
+            } catch (e) {}
+          }, 800);
+        }
+        log("Tab player baru dibuka", "li");
+      }
+
+      // Init
+      setConn(false);
+    </script>
+  </body>
+</html>

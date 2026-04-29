@@ -1,0 +1,19 @@
+{
+  "name": "aniquiz",
+  "version": "1.0.0",
+  "description": "Quiz Tebak Karakter Anime - Multiplayer Real-time WebSocket",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "@hono/node-ws": "^1.0.4",
+    "hono": "^4.7.10",
+    "ws": "^8.18.2"
+  },
+  "author": "Naila Salsabila - 247006111004",
+  "license": "MIT"
+}
