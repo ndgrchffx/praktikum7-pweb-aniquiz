@@ -860,6 +860,7 @@
       <!-- LOBBY -->
       <div class="screen active" id="s-lobby">
         <div class="lobby-wrap fade-up">
+          <div class="lobby-wrap fade-up" id="setup-area"></div>
           <div class="lobby-hero">
             <div class="lobby-eyebrow">Real-time Multiplayer</div>
             <h1 class="lobby-title">
@@ -1001,10 +1002,11 @@
     </div>
 
     <script>
+      // ── Data Soal ──────────────────────────────────────────
       const QUESTIONS = [
         {
-          anime: "Naruto",
           char: "Naruto Uzumaki",
+          img: "./img/naruto.png",
           hint: "Ninja desa Konoha dengan rambut kuning. Impiannya jadi Hokage.",
           emoji: "🍜",
           bg: "#f97316",
@@ -1016,8 +1018,8 @@
           ],
         },
         {
-          anime: "Demon Slayer",
           char: "Tanjiro Kamado",
+          img: "./img/tanjiro.png",
           hint: "Pembasmi iblis era Taisho. Adiknya jadi iblis, ia berjuang mengembalikannya.",
           emoji: "🗡️",
           bg: "#dc2626",
@@ -1029,21 +1031,21 @@
           ],
         },
         {
-          anime: "One Piece",
-          char: "Monkey D. Luffy",
-          hint: "Kapten bajak laut yang makan buah karet. Ingin jadi Raja Bajak Laut.",
-          emoji: "🏴‍☠️",
-          bg: "#2563eb",
+          char: "Anya Forger",
+          img: "./img/anya.png",
+          hint: "Anak perempuan yang bisa membaca pikiran. Bergabung dengan keluarga Forger.",
+          emoji: "🕵️",
+          bg: "#8b5cf6",
           choices: [
-            "Roronoa Zoro",
-            "Monkey D. Luffy",
-            "Portgas D. Ace",
-            "Trafalgar Law",
+            "Tanya Degurechaff",
+            "Anya Forger",
+            "Zero Two",
+            "Mikasa Ackerman",
           ],
         },
         {
-          anime: "My Hero Academia",
           char: "Izuku Midoriya",
+          img: "./img/izuku.png",
           hint: "Lahir tanpa Quirk, diwariskan kekuatan terbesar. Kelas 1-A U.A.",
           emoji: "💪",
           bg: "#16a34a",
@@ -1055,41 +1057,39 @@
           ],
         },
         {
-          anime: "Fairy Tail",
-          char: "Natsu Dragneel",
-          hint: "Anggota Guild Fairy Tail. Penyihir Naga Api, musuh bebuyutan mabuk kendaraan.",
+          char: "Edogawa Conan/Shinichi Kudo",
+          img: "./img/conan.png",
+          hint: "Seorang detektif hebat dengan tubuh anak kecil berkacamata",
           emoji: "🔥",
           bg: "#7c3aed",
           choices: [
-            "Gray Fullbuster",
-            "Erza Scarlet",
-            "Natsu Dragneel",
-            "Gajeel Redfox",
+            "Edogawa Conan/Shinichi Kudo",
+            "Mori Kogoro",
+            "Heiji Hattori",
+            "Yusaku Kudo",
           ],
         },
       ];
 
       function makeArt(q) {
-        return `<div class="char-art" style="background:${q.bg}20;font-size:100px">${q.emoji}</div>`;
+        return `<img src="${q.img}" alt="${q.char}" 
+    style="width:100%;height:100%;object-fit:cover;border-radius:14px;"
+    onerror="this.outerHTML='<div class=\\'char-art\\' style=\\'background:${q.bg}20;font-size:100px\\'>${q.emoji}</div>'"
+  />`;
       }
 
-      if (!window.GSTATE) {
-        window.GSTATE = {
-          clients: [],
-          sessionActive: false,
-          qIdx: -1,
-          scores: {},
-          answered: false,
-          timerEnd: 0,
-          listeners: [],
-        };
-      }
-      const G = window.GSTATE;
+      // ── State global ───────────────────────────────────────
       let socket = null;
       let me = { name: "", role: "host" };
-      let scores = {}; // Simpan skor secara lokal untuk tampilan
+      let players = []; // daftar {username, role}
+      let scores = {}; // skor lokal
       let currentQIdx = -1;
+      let sessionAnswered = false;
+      let timerRAF = null;
+      let timerEnd = 0;
+      let gameStarted = false; // FIX BUG 1: kunci join setelah mulai
 
+      // ── Role picker ────────────────────────────────────────
       function pickRole(r) {
         me.role = r;
         document.getElementById("rc-host").className =
@@ -1098,15 +1098,26 @@
           "role-card" + (r === "player" ? " active-player" : "");
       }
 
+      // ── Join & konek WebSocket ─────────────────────────────
       function doJoin() {
         const n = document.getElementById("uname").value.trim();
         if (!n) {
           shake(document.getElementById("uname"));
           return;
         }
+
+        // FIX BUG 1: cegah join kalau game sudah mulai
+        if (gameStarted) {
+          log("Sesi sudah berjalan, tidak bisa join!", "le");
+          return;
+        }
+
         me.name = n;
 
-        // 1. KONEKSI KE SERVER NODE.JS
+        const btn = document.querySelector(".btn-join");
+        btn.disabled = true;
+        btn.textContent = "Menghubungkan...";
+
         socket = new WebSocket(`ws://${window.location.host}/ws`);
 
         socket.onopen = () => {
@@ -1114,79 +1125,52 @@
           showScreen("s-game");
           if (me.role === "host")
             document.getElementById("host-ctrl").style.display = "block";
-
-          // 2. KIRIM DATA JOIN KE SERVER
-          broadcast({ type: "JOIN", username: me.name, role: me.role });
+          send({ type: "JOIN", username: me.name, role: me.role });
+          log(`Terhubung sebagai ${me.role}: ${me.name}`, "ls");
         };
 
-        socket.onmessage = (event) => {
-          const data = JSON.parse(event.data);
-          handleServerMessage(data); // Fungsi baru untuk memproses data dari server
-        };
+        socket.onmessage = (e) => onServerMsg(JSON.parse(e.data));
 
         socket.onclose = () => {
           setConn(false);
+          btn.disabled = false;
+          btn.textContent = "Masuk ke Sesi →";
           log("Koneksi terputus dari server", "le");
+        };
+
+        socket.onerror = () => {
+          btn.disabled = false;
+          btn.textContent = "Masuk ke Sesi →";
+          log("Gagal konek! Pastikan server berjalan di port 3000.", "le");
         };
       }
 
-      // 3. FUNGSI BROADCAST SEKARANG MENGIRIM KE SERVER
-      function broadcast(d) {
-        if (socket && socket.readyState === WebSocket.OPEN) {
+      // ── Kirim pesan ke server ──────────────────────────────
+      function send(d) {
+        if (socket && socket.readyState === WebSocket.OPEN)
           socket.send(JSON.stringify(d));
-        }
       }
 
-      // 4. LOGIKA MENANGKAP PESAN DARI SERVER
-      function handleServerMessage(d) {
+      // ── Tangani semua pesan dari server ───────────────────
+      function onServerMsg(d) {
+        // JOIN — update daftar pemain
         if (d.type === "JOIN") {
-          log(`${d.username} bergabung sebagai ${d.role}`, "li");
-        }
-        if (d.type === "SESSION_STARTED") {
-          currentQIdx = 0;
-          setStatus("live", "Sesi dimulai — rebutan!");
-          document.getElementById("q-counter").style.display = "block";
-          showQuestion(0);
-          log("Quiz dimulai!", "ls");
-        }
-        if (d.type === "BUZZ_RESULT") {
-          // Data dari server: { username, choice, correct, scores }
-          const q = QUESTIONS[currentQIdx];
-          revealChoices(d.choice, q.char);
-          showBuzz(d.username, d.correct, d.choice);
-          log(
-            `${d.username}: "${d.choice}" — ${d.correct ? "BENAR" : "SALAH"}`,
-            d.correct ? "ls" : "le",
-          );
-        }
-        if (d.type === "NEXT") {
-          currentQIdx = d.qIdx;
-          showQuestion(d.qIdx);
-        }
-      }
-
-      // Fungsi kontrol Host (Kirim perintah ke server)
-      function hostStart() {
-        broadcast({ type: "START_SESSION" });
-      }
-      function hostReset() {
-        broadcast({ type: "RESET" });
-      }
-
-      function onMsg(d) {
-        if (d.t === "JOIN") {
-          if (!G.clients.find((c) => c.name === d.name)) {
-            G.clients.push({ name: d.name, role: d.role });
-            if (G.scores[d.name] === undefined) G.scores[d.name] = 0;
+          if (!players.find((p) => p.username === d.username)) {
+            players.push({ username: d.username, role: d.role });
+            if (scores[d.username] === undefined) scores[d.username] = 0;
           }
           renderPlayers();
-          if (d.name !== me.name)
-            log(`${d.name} bergabung sebagai ${d.role}`, "li");
+          if (d.username !== me.name)
+            log(`${d.username} bergabung sebagai ${d.role}`, "li");
         }
-        if (d.t === "START") {
-          G.sessionActive = true;
-          G.qIdx = 0;
-          G.answered = false;
+
+        // SESSION_STARTED — mulai quiz
+        if (d.type === "SESSION_STARTED") {
+          gameStarted = true; // FIX BUG 1: kunci join baru
+          sessionAnswered = false;
+          currentQIdx = 0;
+          scores = {};
+          players.forEach((p) => (scores[p.username] = 0));
           setStatus("live", "Sesi dimulai — rebutan!");
           document.getElementById("q-counter").style.display = "block";
           document.getElementById("final-area").style.display = "none";
@@ -1195,53 +1179,50 @@
           showQuestion(0);
           log("Quiz dimulai!", "ls");
         }
-        if (d.t === "BUZZ") {
-          if (!G.answered && G.sessionActive && G.qIdx >= 0) {
-            G.answered = true;
-            broadcast({
-              t: "RESULT",
-              name: d.name,
-              choice: d.choice,
-              qIdx: G.qIdx,
-            });
-          }
-        }
-        if (d.t === "RESULT") {
-          const q = QUESTIONS[d.qIdx];
-          if (q === undefined) return;
-          const ok = d.choice === q.char;
-          if (ok) {
-            G.scores[d.name] = (G.scores[d.name] || 0) + 100;
-          }
+
+        // BUZZ_RESULT — hasil jawaban dari server
+        if (d.type === "BUZZ_RESULT") {
+          sessionAnswered = true;
+          scores = d.scores || scores;
           document.getElementById("q-score-txt").textContent =
-            (G.scores[me.name] || 0) + " pts";
-          revealChoices(d.choice, q.char);
-          showBuzz(d.name, ok, d.choice);
+            (scores[me.name] || 0) + " pts";
+
+          const q = QUESTIONS[currentQIdx];
+          if (q) {
+            revealChoices(d.choice, q.char); // FIX BUG 3: pakai q.char bukan q.choices[0]
+            showBuzz(d.username, d.correct, d.choice);
+          }
           log(
-            `${d.name}: "${d.choice}" — ${ok ? "BENAR ✓" : "SALAH ✗"}`,
-            ok ? "ls" : "le",
+            `${d.username}: "${d.choice}" — ${d.correct ? "BENAR ✓" : "SALAH ✗"}`,
+            d.correct ? "ls" : "le",
           );
+
+          // FIX BUG 2: auto lanjut soal berikutnya setelah 2.5 detik, tidak perlu klik
           if (me.role === "host") {
             setTimeout(() => {
-              const next = G.qIdx + 1;
+              const next = currentQIdx + 1;
               if (next < QUESTIONS.length) {
-                G.qIdx = next;
-                G.answered = false;
-                broadcast({ t: "NEXT", qIdx: next });
+                send({ type: "NEXT_QUESTION", qIdx: next });
               } else {
-                broadcast({ t: "END" });
+                send({ type: "END_SESSION" });
               }
-            }, 2800);
+            }, 2500);
           }
         }
-        if (d.t === "NEXT") {
-          G.qIdx = d.qIdx;
-          G.answered = false;
+
+        // NEXT — pindah soal berikutnya
+        if (d.type === "NEXT") {
+          currentQIdx = d.qIdx;
+          sessionAnswered = false;
           showQuestion(d.qIdx);
+          log(`Soal ${d.qIdx + 1}`, "li");
         }
-        if (d.t === "END") {
-          G.sessionActive = false;
+
+        // SESSION_ENDED — tampilkan scoreboard
+        if (d.type === "SESSION_ENDED") {
+          gameStarted = false;
           if (timerRAF) cancelAnimationFrame(timerRAF);
+          scores = d.scores || scores;
           document.getElementById("q-area").style.display = "none";
           document.getElementById("final-area").style.display = "block";
           document.getElementById("q-counter").style.display = "none";
@@ -1251,32 +1232,49 @@
           setStatus("end", "Quiz selesai!");
           log("Quiz berakhir — lihat scoreboard!", "lw");
         }
-        if (d.t === "RESET") {
-          G.sessionActive = false;
-          G.qIdx = -1;
-          G.answered = false;
-          Object.keys(G.scores).forEach((k) => (G.scores[k] = 0));
+
+        // RESET — kembali ke awal
+        if (d.type === "RESET") {
+          gameStarted = false;
           if (timerRAF) cancelAnimationFrame(timerRAF);
+          scores = {};
+          currentQIdx = -1;
+          sessionAnswered = false;
+          players.forEach((p) => (scores[p.username] = 0));
           document.getElementById("q-area").style.display = "none";
           document.getElementById("final-area").style.display = "none";
           document.getElementById("q-counter").style.display = "none";
           document.getElementById("host-restart").style.display = "none";
-          if (me.role === "host") {
+          if (me.role === "host")
             document.getElementById("btn-start").disabled = false;
-          }
           setStatus("wait", "Menunggu host memulai...");
-          log("Sesi direset", "lw");
+          log("Sesi direset oleh host", "lw");
         }
+
+        if (d.type === "ERROR") log("⚠ " + d.message, "le");
       }
 
+      // ── Kontrol host ───────────────────────────────────────
+      function hostStart() {
+        send({ type: "START_SESSION" });
+      }
+      function hostReset() {
+        send({ type: "RESET" });
+      }
+
+      // ── Tampilkan soal ─────────────────────────────────────
       function showQuestion(idx) {
         const q = QUESTIONS[idx];
         if (!q) return;
+
+        currentQIdx = idx;
+        sessionAnswered = false;
+
         document.getElementById("q-area").style.display = "block";
         document.getElementById("q-label-txt").textContent =
           `SOAL ${idx + 1} DARI ${QUESTIONS.length}`;
         document.getElementById("q-score-txt").textContent =
-          (G.scores[me.name] || 0) + " pts";
+          (scores[me.name] || 0) + " pts";
         document.getElementById("qn").textContent = idx + 1;
         document.getElementById("q-img").innerHTML = makeArt(q);
         document.getElementById("q-hint").textContent = q.hint;
@@ -1284,22 +1282,63 @@
 
         const cc = document.getElementById("q-choices");
         cc.innerHTML = "";
-        const shuffled = [...q.choices].sort(() => Math.random() - 0.5);
-        shuffled.forEach((ch) => {
-          const b = document.createElement("button");
-          b.className = "choice";
-          b.textContent = ch;
-          b.disabled = me.role === "host";
-          b.onclick = () => {
-            if (G.answered || me.role === "host") return;
-            cc.querySelectorAll(".choice").forEach((x) => (x.disabled = true));
-            broadcast({ t: "BUZZ", name: me.name, choice: ch });
-          };
-          cc.appendChild(b);
-        });
+
+        // FIX BUG 3: acak pilihan tapi tetap tahu jawaban benarnya via q.char
+        [...q.choices]
+          .sort(() => Math.random() - 0.5)
+          .forEach((ch) => {
+            const b = document.createElement("button");
+            b.className = "choice";
+            b.textContent = ch;
+            b.disabled = me.role === "host";
+            b.onclick = () => {
+              if (sessionAnswered || me.role === "host") return;
+              cc.querySelectorAll(".choice").forEach(
+                (x) => (x.disabled = true),
+              );
+              // Kirim jawaban + kunci jawaban ke server untuk validasi
+              send({ type: "BUZZ", choice: ch, correctAnswer: q.char });
+            };
+            cc.appendChild(b);
+          });
+
         startTimer();
       }
 
+      // ── Timer ──────────────────────────────────────────────
+      function startTimer() {
+        if (timerRAF) cancelAnimationFrame(timerRAF);
+        const dur = 15000;
+        timerEnd = Date.now() + dur;
+        const bar = document.getElementById("timer-bar");
+
+        function tick() {
+          const left = Math.max(0, timerEnd - Date.now());
+          const pct = (left / dur) * 100;
+          if (bar) {
+            bar.style.width = pct + "%";
+            bar.style.background =
+              pct < 30
+                ? "linear-gradient(90deg,#f43f5e,#fb923c)"
+                : pct < 60
+                  ? "linear-gradient(90deg,var(--amber),#f97316)"
+                  : "linear-gradient(90deg,var(--accent),#ec4899)";
+          }
+          if (left > 0 && !sessionAnswered) {
+            timerRAF = requestAnimationFrame(tick);
+          } else if (left <= 0 && !sessionAnswered && me.role === "host") {
+            // Waktu habis — host langsung lanjut ke soal berikutnya
+            sessionAnswered = true;
+            const next = currentQIdx + 1;
+            if (next < QUESTIONS.length)
+              send({ type: "NEXT_QUESTION", qIdx: next });
+            else send({ type: "END_SESSION" });
+          }
+        }
+        timerRAF = requestAnimationFrame(tick);
+      }
+
+      // ── Reveal jawaban ─────────────────────────────────────
       function revealChoices(chosen, correct) {
         document.querySelectorAll(".choice").forEach((b) => {
           b.disabled = true;
@@ -1311,9 +1350,9 @@
         });
       }
 
+      // ── Buzz banner ────────────────────────────────────────
       function showBuzz(name, ok, choice) {
-        const bb = document.getElementById("buzz-banner");
-        bb.className = "buzz-banner show";
+        document.getElementById("buzz-banner").className = "buzz-banner show";
         document.getElementById("buzz-icon").textContent = ok ? "🎉" : "💥";
         document.getElementById("buzz-title").textContent = ok
           ? `${name} menjawab BENAR! +100 pts`
@@ -1323,55 +1362,26 @@
           : `"${choice}" bukan jawaban yang tepat.`;
       }
 
-      function startTimer() {
-        if (timerRAF) cancelAnimationFrame(timerRAF);
-        const dur = 15000;
-        G.timerEnd = Date.now() + dur;
-        const bar = document.getElementById("timer-bar");
-        function tick() {
-          const left = Math.max(0, G.timerEnd - Date.now());
-          const pct = (left / dur) * 100;
-          bar.style.width = pct + "%";
-          if (pct < 30)
-            bar.style.background = "linear-gradient(90deg,#f43f5e,#fb923c)";
-          else if (pct < 60)
-            bar.style.background =
-              "linear-gradient(90deg,var(--amber),#f97316)";
-          else
-            bar.style.background =
-              "linear-gradient(90deg,var(--accent),#ec4899)";
-          if (left > 0 && !G.answered) timerRAF = requestAnimationFrame(tick);
-          else if (left <= 0 && !G.answered && me.role === "host") {
-            G.answered = true;
-            broadcast({
-              t: "RESULT",
-              name: "—",
-              choice: "(waktu habis)",
-              qIdx: G.qIdx,
-            });
-          }
-        }
-        timerRAF = requestAnimationFrame(tick);
-      }
-
+      // ── Render pemain ──────────────────────────────────────
       function renderPlayers() {
         const el = document.getElementById("players-row");
-        el.innerHTML = G.clients
-          .map((c) => {
-            const isMe = c.name === me.name;
-            const isHost = c.role === "host";
-            return `<div class="player-chip ${isHost ? "is-host" : ""} ${isMe ? "is-me" : ""}">
-      <div class="chip-avatar" style="background:${strColor(c.name)}20;color:${strColor(c.name)}">${c.name[0].toUpperCase()}</div>
-      <span style="font-size:12px">${c.name}</span>
-      ${isMe ? '<span class="chip-role">kamu</span>' : ""}
-      ${isHost ? '<span style="font-size:10px">👑</span>' : ""}
-    </div>`;
-          })
+        if (!el) return;
+        el.innerHTML = players
+          .map(
+            (c) => `
+    <div class="player-chip ${c.role === "host" ? "is-host" : ""} ${c.username === me.name ? "is-me" : ""}">
+      <div class="chip-avatar" style="background:${strColor(c.username)}20;color:${strColor(c.username)}">${c.username[0].toUpperCase()}</div>
+      <span style="font-size:12px">${c.username}</span>
+      ${c.username === me.name ? '<span class="chip-role">kamu</span>' : ""}
+      ${c.role === "host" ? '<span style="font-size:10px">👑</span>' : ""}
+    </div>`,
+          )
           .join("");
       }
 
+      // ── Scoreboard final ───────────────────────────────────
       function renderFinal() {
-        const sorted = Object.entries(G.scores).sort((a, b) => b[1] - a[1]);
+        const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
         const medals = ["🥇", "🥈", "🥉"];
         document.getElementById("score-list").innerHTML = sorted
           .map(
@@ -1383,18 +1393,17 @@
     </div>`,
           )
           .join("");
-        const winner = sorted[0];
-        if (winner)
+        if (sorted[0])
           document.getElementById("score-sub-txt").textContent =
-            `🏆 ${winner[0]} menang dengan ${winner[1]} poin!`;
+            `🏆 ${sorted[0][0]} menang dengan ${sorted[0][1]} poin!`;
       }
 
+      // ── Helper UI ──────────────────────────────────────────
       function setStatus(type, msg) {
-        const pill = document.getElementById("status-pill");
-        pill.className = "status-pill s-" + type;
+        document.getElementById("status-pill").className =
+          "status-pill s-" + type;
         document.getElementById("status-txt").textContent = msg;
       }
-
       function setConn(online) {
         document.getElementById("conn-dot").className =
           "conn-dot" + (online ? " online" : "");
@@ -1402,7 +1411,6 @@
           ? "Terhubung"
           : "Offline";
       }
-
       function showScreen(id) {
         document.querySelectorAll(".screen").forEach((s) => {
           s.classList.remove("active");
@@ -1412,13 +1420,10 @@
         el.style.display = "flex";
         el.classList.add("active");
       }
-
       function shake(el) {
-        el.style.animation = "none";
         el.style.borderColor = "var(--red)";
         setTimeout(() => (el.style.borderColor = ""), 600);
       }
-
       function log(msg, cls = "") {
         const box = document.getElementById("log-body");
         const d = document.createElement("div");
@@ -1428,9 +1433,8 @@
         box.appendChild(d);
         box.scrollTop = box.scrollHeight;
       }
-
       function strColor(s) {
-        const colors = [
+        const c = [
           "#7b5cf5",
           "#22d3a0",
           "#f97316",
@@ -1441,26 +1445,11 @@
         ];
         let h = 0;
         for (let i = 0; i < s.length; i++)
-          h = (h * 31 + s.charCodeAt(i)) % colors.length;
-        return colors[h];
+          h = (h * 31 + s.charCodeAt(i)) % c.length;
+        return c[h];
       }
-
-      function hostStart() {
-        broadcast({ t: "START" });
-      }
-      function hostReset() {
-        broadcast({ t: "RESET" });
-      }
-
       function openPlayer() {
-        const w = window.open(window.location.href, "_blank");
-        if (w) {
-          setTimeout(() => {
-            try {
-              w.GSTATE = window.GSTATE;
-            } catch (e) {}
-          }, 800);
-        }
+        window.open(window.location.href, "_blank");
         log("Tab player baru dibuka", "li");
       }
 
